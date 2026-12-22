@@ -8,7 +8,7 @@
 const fs = require("fs");
 const path = require("path");
 const express = require("express");
-const { login } = require("ws3-fca");
+const { login } = require("biar-fca");
 
 const config = require("./config");
 const usersData = require("./utils/usersData");
@@ -194,6 +194,56 @@ async function handleMessage(api, event) {
   }
 }
 
+// ───────────────────────── Chuẩn hoá api.sendMessage ─────────────────────────
+// Hỗ trợ cả Promise lẫn callback (err, info), ưu tiên gửi text qua MQTT (/ls_req) rồi fallback sang HTTP
+function patchSendMessage(api) {
+  const httpSend = api.sendMessage.bind(api);
+  const mqttSend = typeof api.sendMessageMqtt === "function" ? api.sendMessageMqtt.bind(api) : null;
+
+  api.sendMessage = async (msg, threadID, replyToMessage, callback) => {
+    let cb = typeof callback === "function" ? callback : null;
+    let replyId = replyToMessage;
+    if (typeof replyToMessage === "function") {
+      cb = replyToMessage;
+      replyId = undefined;
+    }
+
+    const isPlainText =
+      typeof msg === "string" ||
+      (msg &&
+        typeof msg === "object" &&
+        !msg.attachment &&
+        !msg.mentions &&
+        !msg.location &&
+        !msg.url &&
+        !msg.sticker &&
+        !msg.emoji);
+
+    try {
+      let res;
+      if (isPlainText && mqttSend) {
+        try {
+          res = await mqttSend(msg, threadID, replyId);
+          if (!res) throw new Error("MQTT trả về null (1545012/transient)");
+        } catch (mqttErr) {
+          console.warn("[sendMessage] MQTT lỗi, chuyển sang HTTP:", mqttErr?.message || mqttErr);
+          res = await httpSend(msg, threadID, replyId);
+        }
+      } else {
+        res = await httpSend(msg, threadID, replyId);
+      }
+      if (cb) cb(null, res);
+      return res;
+    } catch (err) {
+      if (cb) {
+        cb(err);
+        return null;
+      }
+      throw err;
+    }
+  };
+}
+
 // ───────────────────────── Đăng nhập ─────────────────────────
 function start() {
   let appState;
@@ -205,20 +255,26 @@ function start() {
     return;
   }
 
-  console.log("⏳ Đang đăng nhập Facebook...");
+  console.log("⏳ Đang đăng nhập Facebook (biar-fca)...");
   login(
     { appState },
-    { online: true, updatePresence: false, selfListen: false, listenEvents: true, autoMarkDelivery: false },
+    {
+      online: true,
+      updatePresence: true,
+      selfListen: false,
+      listenEvents: true,
+      autoReconnect: true,
+      autoMarkDelivery: false,
+      autoMarkRead: false,
+    },
     (err, api) => {
       if (err) {
         console.error("❌ Đăng nhập thất bại (cookie hết hạn/sai?):", err?.error || err?.message || err);
         return;
       }
+      patchSendMessage(api);
       global.botID = api.getCurrentUserID();
       console.log(`✅ Đăng nhập thành công! Bot UID: ${global.botID}`);
-      if (config.ADMIN_ID.startsWith("DAN_UID")) {
-        console.warn("⚠️  Bạn chưa đặt ADMIN_ID (config.js hoặc biến môi trường).");
-      }
 
       api.listenMqtt((listenErr, event) => {
         if (listenErr) return console.error("[listenMqtt]", listenErr?.error || listenErr?.message || listenErr);
@@ -226,6 +282,19 @@ function start() {
         console.log("Nhận event:", event?.type, "|", event?.body);
         handleMessage(api, event).catch((e) => console.error("[handleMessage]", e));
       });
+
+      const testUID = process.env.TEST_UID || config.ADMIN_ID;
+      if (testUID && !testUID.startsWith("DAN_UID")) {
+        setTimeout(() => {
+          console.log(`📨 Đang gửi tin nhắn test tới UID ${testUID}...`);
+          api.sendMessage("Bot test gửi tin nhắn!", testUID, (sendErr) => {
+            if (sendErr) console.error("❌ Gửi thử thất bại:", sendErr);
+            else console.log("✅ Gửi thử thành công!");
+          });
+        }, 3000);
+      } else {
+        console.warn("⚠️  Bạn chưa đặt ADMIN_ID (config.js hoặc biến môi trường Render) nên chưa thể gửi tin nhắn test.");
+      }
     }
   );
 }

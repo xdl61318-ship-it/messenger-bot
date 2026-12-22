@@ -1,6 +1,6 @@
-# 🤖 Messenger Bot (ws3-fca + Express + Gemini)
+# 🤖 Messenger Bot (biar-fca + Express + Gemini)
 
-Bot chat Messenger kiến trúc **Command Handler dạng module**: minigame, kinh tế ảo, chat AI Gemini, phát nhạc YouTube. Có sẵn web server Express để giữ bot sống trên Render/Railway.
+Bot chat Messenger dùng **`biar-fca`** (bản fork mới nhất của `ws3-fca`), kiến trúc **Command Handler dạng module**: minigame, kinh tế ảo, chat AI Gemini, phát nhạc YouTube. Có sẵn web server Express để giữ bot sống trên Render/Railway.
 
 ## 📁 Cấu trúc
 

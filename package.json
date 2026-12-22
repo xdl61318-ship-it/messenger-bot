@@ -10,8 +10,8 @@
   "dependencies": {
     "@distube/ytdl-core": "^5.2.3",
     "@google/genai": "^3.12.0",
+    "biar-fca": "^3.9.5",
     "express": "^5.3.0",
-    "ws3-fca": "^3.5.2",
     "yt-search": "^2.13.1"
   },
   "engines": {

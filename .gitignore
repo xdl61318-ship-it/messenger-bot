@@ -1,0 +1,9 @@
+node_modules/
+appstate.json
+
+# Bí mật & dữ liệu runtime
+.env
+cache/
+data/users.json
+data/*.tmp
+*.log

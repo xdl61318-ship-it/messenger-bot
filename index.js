@@ -223,6 +223,7 @@ function start() {
       api.listenMqtt((listenErr, event) => {
         if (listenErr) return console.error("[listenMqtt]", listenErr?.error || listenErr?.message || listenErr);
         if (!event) return;
+        console.log("Nhận event:", event?.type, "|", event?.body);
         handleMessage(api, event).catch((e) => console.error("[handleMessage]", e));
       });
     }
